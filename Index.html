@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+
+<html lang="it">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Audiometro manuale</title>
+
+<style>
+
+body{font:18px system-ui;background:#edf2f7;color:#17324d;padding:20px;max-width:800px;margin:auto}
+
+section{background:white;border-radius:14px;padding:18px;margin:15px 0}
+
+button,select{font:inherit;padding:12px;margin:6px;border:1px solid #aaa;border-radius:8px}
+
+button{background:#174b80;color:white}
+
+svg{width:100%;height:auto}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>Audiometro manuale</h1>
+
+<p>Prototipo 0.1 — Non calibrato</p>
+
+<p>Solo dimostrazione con altoparlanti a basso volume. Non usare su pazienti o con cuffie indossate. Livelli digitali in dBFS, non dB HL.</p>
+
+<section>
+
+<label>Frequenza (Hz)
+
+<select id="freq"></select></label>
+
+<br>
+
+<label>Livello (dBFS)
+
+<select id="level"></select></label>
+
+<br>
+
+<label>Orecchio
+
+<select id="ear">
+
+<option value="1">Destro</option>
+
+<option value="-1">Sinistro</option>
+
+</select></label>
+
+<br>
+
+<select id="mode">
+
+<option value="0">Continuo</option>
+
+<option value="1">Intermittente</option>
+
+</select>
+
+<br>
+
+<button onclick="play()">EMETTI TONO</button>
+
+<button onclick="stop()">STOP</button>
+
+<button onclick="save()">REGISTRA PUNTO</button>
+
+<p id="status"></p>
+
+</section>
+
+<section>
+
+<h2>Tracciato dimostrativo</h2>
+
+<svg id="graph" viewBox="0 0 680 390"></svg>
+
+<p>Rosso O: destro. Blu X: sinistro.</p>
+
+<button onclick="points={};draw()">Cancella</button>
+
+<button onclick="window.print()">Stampa / PDF</button>
+
+</section>
+
+<script>
+
+const el=id=>document.getElementById(id);
+
+const frequencies=[125,250,500,750,1000,1500,2000,3000,4000,6000,8000];
+
+const levels=Array.from({length:11},(_,i)=>-80+i*5);
+
+for(let f of frequencies)el("freq").add(new Option(f,f));
+
+for(let l of levels)el("level").add(new Option(l,l));
+
+el("freq").value=1000;
+
+el("level").value=-60;
+
+let ctx,osc,points={};
+
+function stop(){
+
+ if(osc){try{osc.stop()}catch(e){}osc=null;}
+
+ el("status").textContent="Tono fermo";
+
+}
+
+document.addEventListener("visibilitychange",()=>{
+
+ if(document.hidden)stop();
+
+});
+
+async function play(){
+
+ stop();
+
+ try{
+
+ ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();
+
+ await ctx.resume();
+
+ let o=ctx.createOscillator();
+
+ let g=ctx.createGain();
+
+ let p=ctx.createStereoPanner();
+
+ let t=ctx.currentTime;
+
+ let a=Math.pow(10,Number(el("level").value)/20);
+
+ o.frequency.value=Number(el("freq").value);
+
+ p.pan.value=Number(el("ear").value);
+
+ o.connect(g).connect(p).connect(ctx.destination);
+
+ let intermittent=el("mode").value==="1";
+
+ for(let i=0;i<(intermittent?2:1);i++){
+
+ let s=t+i*0.5;
+
+ g.gain.setValueAtTime(0,s);
+
+ g.gain.linearRampToValueAtTime(a,s+0.02);
+
+ g.gain.setValueAtTime(a,s+(intermittent?0.23:0.98));
+
+ g.gain.linearRampToValueAtTime(0,s+(intermittent?0.25:1));
+
+ }
+
+ osc=o;
+
+ o.start(t);
+
+ o.stop(t+1);
+
+ el("status").textContent="Stimolo in corso";
+
+ o.onended=()=>{
+
+ if(osc===o){
+
+ osc=null;
+
+ el("status").textContent="Stimolo terminato";
+
+ }
+
+ };
+
+ }catch(e){
+
+ el("status").textContent="Audio non disponibile";
+
+ }
+
+}
+
+function save(){
+
+ points[el("ear").value+":"+el("freq").value]=Number(el("level").value);
+
+ draw();
+
+}
+
+function draw(){
+
+ let s='<rect width="680" height="390" fill="white"/>';
+
+ const x=f=>65+frequencies.indexOf(f)*57;
+
+ const y=l=>40+(l+80)*6;
+
+ for(let f of frequencies){
+
+ s+=`<path d="M${x(f)} 40V340" stroke="#ddd"/>
+
+ <text x="${x(f)}" y="25" text-anchor="middle" font-size="12">${f}</text>`;
+
+ }
+
+ for(let l of levels){
+
+ s+=`<path d="M65 ${y(l)}H635" stroke="#ddd"/>
+
+ <text x="55" y="${y(l)+4}" text-anchor="end" font-size="12">${l}</text>`;
+
+ }
+
+ for(let e of ["1","-1"]){
+
+ let a=frequencies.filter(f=>points[e+":"+f]!==undefined)
+
+ .map(f=>[x(f),y(points[e+":"+f])]);
+
+ let c=e==="1"?"red":"blue";
+
+ s+=`<polyline points="${a.map(v=>v.join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="2"/>`;
+
+ for(let [u,v] of a){
+
+ s+=`<text x="${u}" y="${v+5}" text-anchor="middle" font-size="20" fill="${c}">${e==="1"?"O":"X"}</text>`;
+
+ }
+
+ }
+
+ el("graph").innerHTML=s;
+
+}
+
+draw();
+
+</script>
+
+</body>
+
+</html>
