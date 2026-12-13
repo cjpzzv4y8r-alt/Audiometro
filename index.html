@@ -166,9 +166,7 @@ async function play(){
 
  let level=Number(el("level").value);
 
- let dbfs=-80+level*0.66;
-
- let a=Math.min(0.2,Math.pow(10,dbfs/20));
+ let a = level/100;
 
  o.type="sine";
 
